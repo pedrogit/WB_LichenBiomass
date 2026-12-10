@@ -44,6 +44,12 @@ Racine, P., Caseiro Guilhem, A., Cumming, S.G., Greuel, Ruth J., Degré-Timmons,
 
 ### Expected Module Inputs
 
+At every initialization, the module reads `data/lichenFieldData/LichenData_NT.csv`
+and `data/lichenFieldData/LichenData_SK.csv` from the module directory and fits
+a fresh model. Both semicolon-delimited files are required. The module reuses
+that fit at subsequent timesteps and stops if the files cannot be read or the
+model cannot be fitted.
+
 | Input Object | Class | Description |
 | --- | --- | --- |
 | WB_HartJohnstoneForestClassesMap | SpatRast | Forest classification map produced by the WB_HartJohnstoneForestClasses modules or equivalent. |

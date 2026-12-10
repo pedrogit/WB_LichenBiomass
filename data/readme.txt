@@ -9,8 +9,10 @@ must provide it as sim$WB_NonForestedVegClassesBaseLCCMap to the
 also provide the biomass table (meanBiomassPerMVIVegClasses.csv) as
 sim$WB_MeanBiomassPerVegClasses to the "WB_LichenBiomass" module.
 
-Lichen biomass for forested areas are estimated from observed data found in the 
-lichen_field_data folder by a statistical model described in Greuel, Ruth J. et
+At each initialization the module fits the forest lichen biomass model using
+lichenFieldData/LichenData_NT.csv and lichenFieldData/LichenData_SK.csv.
+Both files are required and use semicolon delimiters. The fit is reused during
+that simulation. The statistical model is described in Greuel, Ruth J. et
 al. (2021), Predicting patterns of terrestrial lichen biomass recovery following
 boreal wildfires, Ecosphere, https://doi.org/10.1002/ecs2.3481. However, biomass 
 means for some HartJohnstone forest classes (1, 2 and 5) could not be estimated 
