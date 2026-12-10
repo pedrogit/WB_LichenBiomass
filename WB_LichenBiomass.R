@@ -15,8 +15,8 @@ defineModule(sim, list(
   reqdPkgs = list("reproducible", "nlme"),
   loadOrder = list(after = c("WB_HartJohnstoneForestClasses")),
   parameters = rbind(
-    defineParameter("WB_LichenBiomassTimeStep", "numeric", 1, NA, NA,
-                    "Simulation time at which the drainage map is regenerated.")
+    defineParameter("WB_LichenBiomassTimeStep", "numeric", NA_real_, NA, NA,
+                    "Years between lichen map updates. NA follows Biomass_core, or defaults to 10 years without it.")
   ),
   inputObjects = rbind(
     expectsInput(objectName = "WB_HartJohnstoneForestClassesMap",
@@ -24,6 +24,9 @@ defineModule(sim, list(
                  desc = paste("WB_HartJohnstoneForestClassesMap from the ",
                               "WB_HartJohnstoneForestClasses module used as ",
                               "standtype."),
+                 sourceURL = NA),
+    expectsInput("WB_NonForestedVegClassesMap", "SpatRast",
+                 "Nonforest vegetation classes used where forest classes are missing.",
                  sourceURL = NA),
     expectsInput(objectName = "EcoProvincesMap", 
                  objectClass = "SpatVector", 
@@ -50,17 +53,34 @@ defineModule(sim, list(
 ))
 
 doEvent.WB_LichenBiomass = function(sim, eventTime, eventType) {
+  # On shared timesteps, wait for the nonforest map (8.4) and spruce refinement (8.7).
+  mapPriority <- 8.8
   switch(
     eventType,
     
     init = {
+      interval <- P(sim)$WB_LichenBiomassTimeStep
+      if (identical(interval, NA_real_) || identical(interval, NA)) {
+        interval <- params(sim)$Biomass_core$successionTimestep
+        if (is.null(interval)) interval <- 10
+      }
+      if (length(interval) != 1L || !is.numeric(interval) || !is.finite(interval) || interval <= 0)
+        stop("WB_LichenBiomassTimeStep must be a single finite positive number or NA.")
+      mod$lichenMapInterval <- interval
+      mod$lichenMapIndex <- 0L
       sim <- Init(sim)
-      sim <- scheduleEvent(sim, time(sim), "WB_LichenBiomass", "reComputeLichenBiomassMap", 2)
+      sim <- scheduleEvent(sim, start(sim), "WB_LichenBiomass", "reComputeLichenBiomassMap",
+                           eventPriority = mapPriority)
     },
     
     reComputeLichenBiomassMap = {
       sim <- reComputeLichenBiomassMap(sim)
-      sim <- scheduleEvent(sim, time(sim) + P(sim)$WB_LichenBiomassTimeStep, "WB_LichenBiomass", "reComputeLichenBiomassMap")
+      # Use the same time origin as the forest and drainage modules to avoid drift.
+      mod$lichenMapIndex <- mod$lichenMapIndex + 1L
+      nextTime <- start(sim) + mod$lichenMapIndex * mod$lichenMapInterval
+      if (nextTime <= end(sim))
+        sim <- scheduleEvent(sim, nextTime, "WB_LichenBiomass", "reComputeLichenBiomassMap",
+                             eventPriority = mapPriority)
     },
     warning(noEventWarning(sim))
   )

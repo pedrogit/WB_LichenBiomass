@@ -21,7 +21,11 @@ At each simulation step, WB_LichenBiomass generate a raster map of lichen densit
 
 Areas not covered by Biomass_core and the land cover raster are set to NA.
 
-The module time step would normally be the same 10 year period used by LandR.
+By default, the lichen, forest and nonforest map intervals follow the
+Biomass_core succession interval. At shared times,
+lichen runs at priority `8.8`, after nonforest mapping (`8.4`) and coupled
+spruce refinement (`8.7`). Different intervals are allowed; between upstream
+updates lichen uses the latest available maps.
 
 WB_LichenBiomass is dynamic because it depends on inputs by the biomass_core module, the WB_HartJohnstoneForestClasses module and the WB_NonForestedVegClasses module which are themself dynamic.
 
@@ -39,7 +43,7 @@ Racine, P., Caseiro Guilhem, A., Cumming, S.G., Greuel, Ruth J., Degré-Timmons,
 
 | Parameter | Class | Default | Description |
 | --- | --- | --- | --- |
-| WB_LichenBiomassTimeStep | integer | 10 | Module return interval, at which the SpatRaster is regenerated. |
+| WB_LichenBiomassTimeStep | numeric | `NA` | Years between lichen biomass map updates. `NA` follows Biomass_core, or uses 10 years when run standalone. |
 
 
 ### Expected Module Inputs
@@ -53,6 +57,7 @@ model cannot be fitted.
 | Input Object | Class | Description |
 | --- | --- | --- |
 | WB_HartJohnstoneForestClassesMap | SpatRast | Forest classification map produced by the WB_HartJohnstoneForestClasses modules or equivalent. |
+| WB_NonForestedVegClassesMap | SpatRast | Nonforest vegetation classes from WB_NonForestedVegClasses or an equivalent input. |
 | EcoProvincesMap | SpatVector | SpatVector of the North American ecoprovinces level III or equivalent. |
 | cohortData | data.table | LandD main state of the vegetation table or equivalent. |
 | pixelGroupMap | SpatRast | LandD raster of active forested pixel groups. |

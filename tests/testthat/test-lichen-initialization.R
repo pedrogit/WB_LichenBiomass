@@ -10,7 +10,9 @@ testthat::test_that("each lichen init reads both field files and replaces the pr
   testthat::expect_true(file.copy(file.path(moduleDir, "data", "lichenFieldData"), dataDir, recursive = TRUE))
   e$dataPath <- function(sim) dataDir
   e$suppliedElsewhere <- function(...) TRUE
-  e$time <- function(sim) 0
+  e$P <- function(sim) list(WB_LichenBiomassTimeStep = 1)
+  e$mod <- new.env(parent = emptyenv())
+  e$start <- function(sim) 0
   e$scheduleEvent <- function(sim, ...) sim
 
   first <- e$doEvent.WB_LichenBiomass(list(), 0, "init")
