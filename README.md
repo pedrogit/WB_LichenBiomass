@@ -44,6 +44,12 @@ Racine, P., Caseiro Guilhem, A., Cumming, S.G., Greuel, Ruth J., Degré-Timmons,
 | Parameter | Class | Default | Description |
 | --- | --- | --- | --- |
 | `WB_LichenBiomassTimeStep` | `numeric` | `NA` | Years between lichen biomass map updates. `NA` follows `Biomass_core`, or uses 10 years when run standalone. |
+| `useGVAClassMeans` | `logical` | `FALSE` | Use supplied GVA-derived means with a matching SCANFI nonforest map. This changes lookup-based biomass values. |
+| `gvaLandCoverName` | `character` | `"SCANFI"` | Product name or suffix when selecting a table from a named list. |
+| `gvaMinPlots` | `numeric` | `3` | Minimum plot count before using a GVA estimate instead of the fallback. |
+| `computeAgeExtrapolationRisk` | `logical` | `FALSE` | Report whether direct model predictions use ages outside the observed training range. |
+| `computeLichenBiomassUncertainty` | `logical` | `FALSE` | Report plot-bootstrap standard errors and, with GVA enabled, available class-mean standard errors. |
+| `lichenBiomassBootstrapB` | `numeric` | `100` | Number of plot-bootstrap refits attempted once per initialization when uncertainty is enabled. |
 
 
 ### Expected Module Inputs
@@ -62,12 +68,28 @@ model cannot be fitted.
 | `cohortData` | `data.table` | LandD main state of the vegetation table or equivalent. |
 | `pixelGroupMap` | `SpatRast` | LandD raster of active forested pixel groups. |
 | `WB_MeanBiomassPerVegClasses` | `data.table` | Table of lichen biomass by vegetation classes used for non-forested areas. |
+| `weighted_mean_results` | Named list or data frame | Required only when GVA means are enabled. Supply GVA results for the same SCANFI product as the nonforest map, in kg/ha, with `land_cover_class`, `wtd_mean`, `N`, and optionally `wtd_se`. Results must be available by the first lichen map update. |
 
 ### Module Outputs
 
 | Output Object | Class | Description |
 | --- | --- | --- |
 | `WB_LichenBiomassMap` | `SpatRast` | Raster map lichen biomass densities (kg/ha). |
+| `WB_LichenAgeExtrapolationRiskMap` | `SpatRaster` | Optional flag: `1` outside the observed age bounds for the ecoprovince and stand class, `0` inside (including endpoints), `NA` when not applicable or no bounds are available. |
+| `WB_LichenBiomassUncertaintyMap` | `SpatRaster` | Optional standard error (kg/ha) of estimated biomass, not a prediction interval. `NA` means no estimate, not zero uncertainty. |
+
+Both diagnostics leave the biomass prediction unchanged. The age bounds come from
+the positive conifer observations used to fit the biomass curve. The bootstrap
+resamples whole plots, refits the same model, and reports the standard deviation
+across successful predictions; it can add substantial initialization time.
+
+With GVA enabled, sparse or missing classes use the existing lookup (zero if no
+land-cover fallback exists). As in Andres's SCANFI lookup, water is `NA`, disturbed
+class `240` borrows shrub, deciduous and mixed forest borrow SCANFI classes `220`
+and `230`, and larch keeps its existing lookup. GVA standard errors are included
+only for estimates that have them. This option does not download SCANFI data or
+replace the default NTEMS workflow. The caller must ensure the table and raster
+use the same product; shared class codes alone cannot establish that.
 
 ### Code
 

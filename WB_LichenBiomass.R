@@ -16,7 +16,18 @@ defineModule(sim, list(
   loadOrder = list(after = c("WB_HartJohnstoneForestClasses")),
   parameters = rbind(
     defineParameter("WB_LichenBiomassTimeStep", "numeric", NA_real_, NA, NA,
-                    "Years between lichen map updates. NA follows Biomass_core, or defaults to 10 years without it.")
+                    "Years between lichen map updates. NA follows Biomass_core, or defaults to 10 years without it."),
+    defineParameter("useGVAClassMeans", "logical", FALSE, NA, NA,
+                    "Use supplied GVA means with a matching SCANFI nonforest map."),
+    defineParameter("gvaLandCoverName", "character", "SCANFI", NA, NA,
+                    "Name of the matching SCANFI product in weighted_mean_results."),
+    defineParameter("gvaMinPlots", "numeric", 3, 1, NA, "Minimum plot count for a GVA class mean."),
+    defineParameter("computeAgeExtrapolationRisk", "logical", FALSE, NA, NA,
+                    "Flag direct model predictions outside the observed age bounds."),
+    defineParameter("computeLichenBiomassUncertainty", "logical", FALSE, NA, NA,
+                    "Map the standard deviation of plot-bootstrap predictions and available GVA class-mean SEs."),
+    defineParameter("lichenBiomassBootstrapB", "numeric", 100, 1, NA,
+                    "Number of plot bootstrap draws at initialization when uncertainty is enabled.")
   ),
   inputObjects = rbind(
     expectsInput(objectName = "WB_HartJohnstoneForestClassesMap",
@@ -42,13 +53,17 @@ defineModule(sim, list(
                         "community table"),
     expectsInput("WB_MeanBiomassPerVegClasses", "data.table",
                  desc = "CSV table of static values for mean biomass per MVI and ",
-                        "some HartJohnstone forest classes")
+                        "some HartJohnstone forest classes"),
+    expectsInput("weighted_mean_results", "list", "Optional GVA means (kg/ha) for a matching SCANFI product.",
+                 sourceURL = NA)
     
   ),
   outputObjects = rbind(
     createsOutput(objectName = "WB_LichenBiomassMap", 
                   objectClass = "SpatRast", 
-                  desc = "Lichen biomass map predicted from the model")
+                  desc = "Lichen biomass map predicted from the model"),
+    createsOutput("WB_LichenAgeExtrapolationRiskMap", "SpatRaster", "Optional observed training age range flags."),
+    createsOutput("WB_LichenBiomassUncertaintyMap", "SpatRaster", "Optional standard errors of estimated biomass in kg/ha.")
   )
 ))
 
@@ -95,7 +110,15 @@ doEvent.WB_LichenBiomass = function(sim, eventTime, eventType) {
 Init <- function(sim){
   # Refit on every init, even if the simulation already contains a model.
   fieldDataDir <- file.path(dataPath(sim), "lichenFieldData")
-  sim$WB_LichenBiomassModel <- fitLichenBiomassFromFiles(fieldDataDir)
+  if (isTRUE(P(sim)$computeLichenBiomassUncertainty)) {
+    plots <- readLichenBiomassPlots(fieldDataDir)
+    sim$WB_LichenBiomassModel <- fitLichenBiomassFromFiles(fieldDataDir, plots)
+    sim$lichenModelBootstrapFits <- bootstrapLichenBiomassModel(
+      plots, P(sim)$lichenBiomassBootstrapB
+    )
+  } else {
+    sim$WB_LichenBiomassModel <- fitLichenBiomassFromFiles(fieldDataDir)
+  }
 
   # We initiate a fake cohortData here because it is dependent on sim$pixelGroupMap
   # We do that only if it is not supplied by another module (like Biomass_core)
@@ -127,15 +150,35 @@ reComputeLichenBiomassMap <- function(sim) {
   message("Recomputing sim$WB_LichenBiomassMap for ", 
           format(ncell(sim$WB_HartJohnstoneForestClassesMap), scientific = FALSE), " pixels..")
 
-  sim$WB_LichenBiomassMap <- computeLichenBiomassMap(
+  settings <- P(sim)
+  means <- sim$WB_MeanBiomassPerVegClasses
+  if (isTRUE(settings$useGVAClassMeans)) {
+    means <- lichenGVAClassMeans(sim$weighted_mean_results, settings$gvaLandCoverName, means, settings$gvaMinPlots)
+    codes <- terra::freq(sim$WB_NonForestedVegClassesMap)$value
+    if (any(!codes %in% setdiff(means$veg_class, c(1, 2, 5)))) {
+      stop("GVA class means require a matching SCANFI nonforest map; found incompatible land-cover codes.")
+    }
+  }
+  args <- list(
     sim$cohortData,
     sim$pixelGroupMap,
     sim$EcoProvincesMap,
     sim$WB_HartJohnstoneForestClassesMap,
     sim$WB_NonForestedVegClassesMap,
-    sim$WB_MeanBiomassPerVegClasses,
+    means,
     model = sim$WB_LichenBiomassModel
   )
+  age <- isTRUE(settings$computeAgeExtrapolationRisk)
+  uncertainty <- isTRUE(settings$computeLichenBiomassUncertainty)
+  if (age) args$computeAgeExtrapolationRisk <- TRUE
+  if (uncertainty) {
+    args$computeLichenBiomassUncertainty <- TRUE
+    args$bootstrapFits <- sim$lichenModelBootstrapFits
+  }
+  prediction <- do.call(computeLichenBiomassMap, args)
+  sim$WB_LichenBiomassMap <- if (age || uncertainty) prediction[["lichenBiomass"]] else prediction
+  if (age) sim$WB_LichenAgeExtrapolationRiskMap <- prediction[["lichenAgeExtrapolationRisk"]]
+  if (uncertainty) sim$WB_LichenBiomassUncertaintyMap <- prediction[["lichenBiomassSE"]]
   
   return(invisible(sim))
 }
