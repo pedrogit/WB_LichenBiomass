@@ -17,6 +17,8 @@ defineModule(sim, list(
   parameters = rbind(
     defineParameter("WB_LichenBiomassTimeStep", "numeric", NA_real_, NA, NA,
                     "Years between lichen map updates. NA follows Biomass_core, or defaults to 10 years without it."),
+    defineParameter("fillPixelGroupZero", "logical", TRUE, NA, NA,
+                    "Fill missing biomass only at pixel group zero using aligned base land-cover class means."),
     defineParameter("useGVAClassMeans", "logical", FALSE, NA, NA,
                     "Use supplied GVA means with a matching SCANFI nonforest map."),
     defineParameter("gvaLandCoverName", "character", "SCANFI", NA, NA,
@@ -40,6 +42,9 @@ defineModule(sim, list(
                  sourceURL = NA),
     expectsInput("WB_NonForestedVegClassesMap", "SpatRast",
                  "Nonforest vegetation classes used where forest classes are missing.",
+                 sourceURL = NA),
+    expectsInput("WB_NonForestedVegClassesBaseLCCMap", "SpatRast",
+                 "Optional unmasked-by-forest land cover; required at map updates when fillPixelGroupZero is enabled.",
                  sourceURL = NA),
     expectsInput(objectName = "EcoProvincesMap", 
                  objectClass = "SpatVector", 
@@ -188,6 +193,13 @@ reComputeLichenBiomassMap <- function(sim) {
   sim$WB_LichenBiomassMap <- if (age || uncertainty) prediction[["lichenBiomass"]] else prediction
   if (age) sim$WB_LichenAgeExtrapolationRiskMap <- prediction[["lichenAgeExtrapolationRisk"]]
   if (uncertainty) sim$WB_LichenBiomassUncertaintyMap <- prediction[["lichenBiomassSE"]]
+  if (isTRUE(settings$fillPixelGroupZero)) {
+    filled <- fillLichenGroupZero(sim$WB_LichenBiomassMap, sim$pixelGroupMap,
+                                  sim$WB_NonForestedVegClassesBaseLCCMap, means,
+                                  if (uncertainty) sim$WB_LichenBiomassUncertaintyMap)
+    sim$WB_LichenBiomassMap <- filled$biomass
+    if (uncertainty) sim$WB_LichenBiomassUncertaintyMap <- filled$se
+  }
   
   return(invisible(sim))
 }

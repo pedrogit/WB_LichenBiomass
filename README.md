@@ -44,6 +44,7 @@ Racine, P., Caseiro Guilhem, A., Cumming, S.G., Greuel, Ruth J., Degré-Timmons,
 | Parameter | Class | Default | Description |
 | --- | --- | --- | --- |
 | `WB_LichenBiomassTimeStep` | `numeric` | `NA` | Years between lichen biomass map updates. `NA` follows `Biomass_core`, or uses 10 years when run standalone. |
+| `fillPixelGroupZero` | `logical` | `TRUE` | Fill only missing biomass at `pixelGroupMap == 0` using the active land-cover lookup. |
 | `useGVAClassMeans` | `logical` | `FALSE` | Use supplied GVA-derived means with a matching SCANFI nonforest map. This changes lookup-based biomass values. |
 | `gvaLandCoverName` | `character` | `"SCANFI"` | Product name or suffix when selecting a table from a named list. |
 | `gvaMinPlots` | `numeric` | `3` | Minimum plot count before using a GVA estimate instead of the fallback. |
@@ -71,6 +72,7 @@ reads this export back in and still fits a fresh model at every initialization.
 | --- | --- | --- |
 | `WB_HartJohnstoneForestClassesMap` | `SpatRast` | Forest classification map produced by the `WB_HartJohnstoneForestClasses` modules or equivalent. |
 | `WB_NonForestedVegClassesMap` | `SpatRast` | Nonforest vegetation classes from `WB_NonForestedVegClasses` or an equivalent input. |
+| `WB_NonForestedVegClassesBaseLCCMap` | `SpatRast` | Required only when `fillPixelGroupZero` is enabled. Use the base land cover before forest masking, on the biomass grid and with codes matching the active lookup. |
 | `EcoProvincesMap` | `SpatVector` | `SpatVector` of the North American ecoprovinces level III or equivalent. |
 | `cohortData` | `data.table` | LandD main state of the vegetation table or equivalent. |
 | `pixelGroupMap` | `SpatRast` | LandD raster of active forested pixel groups. |
@@ -85,10 +87,18 @@ reads this export back in and still fits a fresh model at every initialization.
 | `WB_LichenAgeExtrapolationRiskMap` | `SpatRaster` | Optional flag: `1` outside the observed age bounds for the ecoprovince and stand class, `0` inside (including endpoints), `NA` when not applicable or no bounds are available. |
 | `WB_LichenBiomassUncertaintyMap` | `SpatRaster` | Optional standard error (kg/ha) of estimated biomass, not a prediction interval. `NA` means no estimate, not zero uncertainty. |
 
-Both diagnostics leave the biomass prediction unchanged. The age bounds come from
+Enabling either diagnostic does not change the biomass prediction. The age bounds come from
 the positive conifer observations used to fit the biomass curve. The bootstrap
 resamples whole plots, refits the same model, and reports the standard deviation
 across successful predictions; it can add substantial initialization time.
+
+The fill is enabled by default. For standalone runs without base land cover,
+supply the aligned map or set `params$WB_LichenBiomass$fillPixelGroupZero <- FALSE`
+before `simInit()`. Existing biomass values, including zeros, are preserved. Missing,
+unclassified, or unmatched land cover stays missing; the fill uses explicit
+zero class means but does not use zeros synthesized for absent GVA lookup classes.
+It does not recode or resample land cover. Fills receive no age flag and only
+receive a standard error when the active lookup supplies one.
 
 With GVA enabled, sparse or missing classes use the existing lookup (zero if no
 land-cover fallback exists). As in Andres's SCANFI lookup, water is `NA`, disturbed

@@ -252,6 +252,50 @@ computeLichenBiomassMap <- function(
   return(lichenBiomassMap)
 }
 
+# Fill only otherwise missing biomass, not missing vegetation classes in general.
+fillLichenGroupZero <- function(biomass, groups, baseLCC, lookup, se = NULL) {
+  if (is.null(baseLCC)) {
+    stop("fillPixelGroupZero requires WB_NonForestedVegClassesBaseLCCMap by the lichen map update.")
+  }
+  aligned <- function(x) {
+    inherits(x, "SpatRaster") && terra::nlyr(x) == 1L &&
+      terra::compareGeom(biomass, x, stopOnError = FALSE) &&
+      all(abs(as.vector(terra::ext(biomass)) - as.vector(terra::ext(x))) <=
+            min(terra::res(biomass)) * 1e-6)
+  }
+  if (!aligned(baseLCC) || !aligned(groups)) {
+    stop("fillPixelGroupZero requires single-layer base land cover and pixel groups aligned to the lichen biomass grid.")
+  }
+  out <- list(biomass = biomass, se = se)
+  values <- as.numeric(terra::values(biomass))
+  cells <- which(is.na(values) & terra::values(groups) == 0)
+  if (!length(cells)) return(out)
+
+  codes <- as.numeric(terra::extract(baseLCC, cells, raw = TRUE))
+  # Zero is unclassified; 1–7 are Hart–Johnstone stand codes, not land cover.
+  land <- !is.na(lookup$veg_class) & !lookup$veg_class %in% 0:7
+  if (anyDuplicated(lookup$veg_class[land])) {
+    stop("fillPixelGroupZero requires unique land-cover lookup codes.")
+  }
+  if ("is_implicit_zero" %in% names(lookup)) land <- land & !lookup$is_implicit_zero
+  rows <- which(land)
+  matched <- rows[match(codes, lookup$veg_class[rows])]
+  means <- lookup$mean_lichen_biomass[matched]
+  good <- which(is.finite(means) & means >= 0)
+  if (!length(good)) return(out)
+
+  values[cells[good]] <- means[good]
+  out$biomass <- terra::setValues(biomass, values)
+  if (!is.null(se) && "se_lichen_biomass" %in% names(lookup)) {
+    errors <- lookup$se_lichen_biomass[matched[good]]
+    errors[!is.finite(errors) | errors < 0] <- NA_real_
+    seValues <- as.numeric(terra::values(se))
+    seValues[cells[good]] <- errors
+    out$se <- terra::setValues(se, seValues)
+  }
+  out
+}
+
 #' Adapt Andres's GVA class means to the local lookup for SCANFI maps.
 #' @param results GVA table or named list of product tables (kg/ha).
 #' @param product Product suffix in the list names, default SCANFI.
@@ -288,15 +332,18 @@ lichenGVAClassMeans <- function(results, product, base, minPlots = 3) {
   out <- data.table::data.table(veg_class = c(classes, 1, 2, 5), se_lichen_biomass = NA_real_)
   out$mean_lichen_biomass <- base$mean_lichen_biomass[match(out$veg_class, base$veg_class)]
   # Apply Andres's zero fallback for missing land-cover means, not for larch.
-  out$mean_lichen_biomass[is.na(out$mean_lichen_biomass) & out$veg_class %in% classes &
-                           !out$veg_class %in% base$veg_class] <- 0
+  out$is_implicit_zero <- is.na(out$mean_lichen_biomass) & out$veg_class %in% classes &
+    !out$veg_class %in% base$veg_class
+  out$mean_lichen_biomass[out$is_implicit_zero] <- 0
   i <- match(out$veg_class, codes)
   usable <- which(is.finite(results$wtd_mean[i]) & is.finite(results$N[i]) & results$N[i] >= minPlots)
   out$mean_lichen_biomass[usable] <- results$wtd_mean[i[usable]]
+  out$is_implicit_zero[usable] <- FALSE
   if ("wtd_se" %in% names(results)) out$se_lichen_biomass[usable] <- results$wtd_se[i[usable]]
   # Preserve upstream water exclusion and the disturbed-to-shrub safety net.
   out[veg_class == 20, c("mean_lichen_biomass", "se_lichen_biomass") := NA_real_]
-  out[veg_class == 240, `:=`(mean_lichen_biomass = out$mean_lichen_biomass[out$veg_class == 50], se_lichen_biomass = NA_real_)]
+  out[veg_class == 240, `:=`(mean_lichen_biomass = out$mean_lichen_biomass[out$veg_class == 50],
+                            se_lichen_biomass = NA_real_, is_implicit_zero = out$is_implicit_zero[out$veg_class == 50])]
   # Upstream borrows broadleaf/mixedwood for Hart–Johnstone 1/2; larch stays fixed.
   from <- match(c(220, 230), out$veg_class)
   to <- match(c(1, 2), out$veg_class)

@@ -24,15 +24,15 @@ testthat::test_that("lichen receives current forest and nonforest classes at bot
   # Capture the inputs at the prediction call, not the forest map after the queue drains.
   cat("\ncomputeLichenBiomassMap <- function(cohortData, pixelGroupMap, ecoProvincesMap,\n",
       "  HJForestclassesMap, nonForestedVegClassesMap, biomassMeansPerVegClassesDT, model) {\n",
-      "  list(forest = as.numeric(terra::values(HJForestclassesMap)),\n",
-      "       nonforest = as.numeric(terra::values(nonForestedVegClassesMap)))\n",
+      "  terra::init(pixelGroupMap, 1)\n",
       "}\n",
       file = file.path(modulePath, "WB_LichenBiomass", "R", "WB_LichenBiomass.R"), append = TRUE, sep = "")
   cat("\nrecomputeAndRecord <- reComputeLichenBiomassMap\n",
       "reComputeLichenBiomassMap <- function(sim) {\n",
-      "  sim <- recomputeAndRecord(sim)\n",
-      "  sim$lichenInputs <- c(sim$lichenInputs, list(sim$WB_LichenBiomassMap))\n",
-      "  sim\n",
+      "  sim$lichenInputs <- c(sim$lichenInputs, list(list(\n",
+      "    forest = as.numeric(terra::values(sim$WB_HartJohnstoneForestClassesMap)),\n",
+      "    nonforest = as.numeric(terra::values(sim$WB_NonForestedVegClassesMap)))))\n",
+      "  recomputeAndRecord(sim)\n",
       "}\n",
       file = file.path(modulePath, "WB_LichenBiomass", "WB_LichenBiomass.R"), append = TRUE, sep = "")
 
@@ -67,6 +67,7 @@ testthat::test_that("lichen receives current forest and nonforest classes at bot
   )
   sim <- SpaDES.core::spades(sim)
 
+  testthat::expect_true(SpaDES.core::params(sim)$WB_LichenBiomass$fillPixelGroupZero)
   testthat::expect_equal(sim$lichenInputs, list(
     list(forest = c(6, NA, 6, NA), nonforest = c(NA, 40, NA, 80)),
     list(forest = c(7, NA, NA, NA), nonforest = c(NA, 40, 50, 80))
