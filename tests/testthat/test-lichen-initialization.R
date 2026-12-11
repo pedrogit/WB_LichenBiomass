@@ -14,8 +14,12 @@ testthat::test_that("each lichen init reads both field files and replaces the pr
   e$mod <- new.env(parent = emptyenv())
   e$start <- function(sim) 0
   e$scheduleEvent <- function(sim, ...) sim
+  e$outputPath <- function(sim) dataDir
+  e$time <- function(sim) 0
+  export <- file.path(dataDir, "WB_LichenModelFit_0.rds")
 
   first <- e$doEvent.WB_LichenBiomass(list(), 0, "init")
+  testthat::expect_false(file.exists(export))
   model <- first$WB_LichenBiomassModel
   testthat::expect_s3_class(model$presence, "glm")
   testthat::expect_s3_class(model$biomass, "nlme")
@@ -34,8 +38,20 @@ testthat::test_that("each lichen init reads both field files and replaces the pr
     plots$kgha.volperm2 <- 2 * plots$kgha.volperm2
     utils::write.table(plots, path, sep = ";", row.names = FALSE)
   }
+  e$P <- function(sim) list(WB_LichenBiomassTimeStep = 1, saveLichenModelFit = TRUE)
   second <- e$doEvent.WB_LichenBiomass(first, 0, "init")
   fresh <- second$WB_LichenBiomassModel
+  coefficients <- readRDS(export)
+  testthat::expect_named(coefficients, c("lichen_prob_coefs", "predicted_biomass_alpha",
+                                         "predicted_biomass_xmid", "predicted_biomass_scal"))
+  testthat::expect_equal(coefficients$lichen_prob_coefs$Intercept, unname(stats::coef(fresh$presence)[1]))
+  testthat::expect_equal(coefficients$predicted_biomass_alpha$ecoprovinceCoppermine,
+                         unname(nlme::fixef(fresh$biomass)["alpha.ecoprovinceCoppermine River and Tazin Lake Uplands"]))
+  testthat::expect_equal(coefficients$predicted_biomass_xmid$ecoprovinceHay_Slave_River,
+                         unname(nlme::fixef(fresh$biomass)["xmid.ecoprovinceHay and Slave River Lowlands"]))
+  testthat::expect_equal(coefficients$predicted_biomass_scal, nlme::fixef(fresh$biomass)[["scal"]])
+  testthat::expect_error(e$doEvent.WB_LichenBiomass(second, 0, "init"), "export already exists")
+  testthat::expect_identical(readRDS(export), coefficients)
   testthat::expect_equal(stats::coef(fresh$presence), stats::coef(model$presence))
   testthat::expect_equal(e$predict_lichen_biomass(9, 4, 80, fresh), 2 * baseline, tolerance = 0.02)
   e$computeLichenBiomassMap <- function(..., model) model

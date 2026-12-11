@@ -94,6 +94,32 @@ fitLichenBiomassModel <- function(plotData) {
        trainingAgeRange = lichenTrainingAgeRange(positive))
 }
 
+#' Extract the fitted coefficients in Andres's lichen export format.
+#' @param model List with the fitted `presence` and `biomass` models.
+#' @return Named list of presence, alpha and midpoint coefficient lists and a
+#'   numeric scale. Does not read or write files.
+lichenCoefficientExport <- function(model) {
+  # Match Andres's province aliases and coefficient names without changing the fit.
+  clean <- function(coefs) {
+    keys <- names(coefs)
+    keys <- gsub("Coppermine River and Tazin Lake Uplands", "Coppermine", keys, fixed = TRUE)
+    keys <- gsub("Hay and Slave River Lowlands", "Hay Slave River", keys, fixed = TRUE)
+    keys <- gsub("(Intercept)", "Intercept", keys, fixed = TRUE)
+    names(coefs) <- gsub("[ .:-]", "_", keys)
+    coefs
+  }
+  fixed <- nlme::fixef(model$biomass)
+  part <- function(prefix) {
+    out <- clean(fixed[startsWith(names(fixed), paste0(prefix, "."))])
+    names(out) <- substring(names(out), nchar(prefix) + 2L)
+    as.list(out)
+  }
+  list(lichen_prob_coefs = as.list(clean(stats::coef(model$presence))),
+       predicted_biomass_alpha = part("alpha"),
+       predicted_biomass_xmid = part("xmid"),
+       predicted_biomass_scal = unname(fixed[["scal"]]))
+}
+
 #' Predict expected lichen biomass for forest classes supported by the fitted model.
 #' @param ecoprov Numeric map codes; 10–12 identify NWT provinces. Other
 #'   non-missing codes use the Saskatchewan reference, as in the previous model.

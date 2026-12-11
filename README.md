@@ -50,6 +50,7 @@ Racine, P., Caseiro Guilhem, A., Cumming, S.G., Greuel, Ruth J., Degré-Timmons,
 | `computeAgeExtrapolationRisk` | `logical` | `FALSE` | Report whether direct model predictions use ages outside the observed training range. |
 | `computeLichenBiomassUncertainty` | `logical` | `FALSE` | Report plot-bootstrap standard errors and, with GVA enabled, available class-mean standard errors. |
 | `lichenBiomassBootstrapB` | `numeric` | `100` | Number of plot-bootstrap refits attempted once per initialization when uncertainty is enabled. |
+| `saveLichenModelFit` | `logical` | `FALSE` | Export freshly fitted coefficients to the SpaDES output directory at initialization. |
 
 
 ### Expected Module Inputs
@@ -59,6 +60,12 @@ and `data/lichenFieldData/LichenData_SK.csv` from the module directory and fits
 a fresh model. Both semicolon-delimited files are required. The module reuses
 that fit at subsequent timesteps and stops if the files cannot be read or the
 model cannot be fitted.
+
+Set `params$WB_LichenBiomass$saveLichenModelFit <- TRUE` before `simInit()` to
+write `WB_LichenModelFit_<time>.rds` in the SpaDES output directory. The file uses
+Andres's four coefficient fields; it does not contain full fitted model objects
+or training provenance. An existing file is not overwritten. The module never
+reads this export back in and still fits a fresh model at every initialization.
 
 | Input Object | Class | Description |
 | --- | --- | --- |
